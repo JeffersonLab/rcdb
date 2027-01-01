@@ -223,20 +223,22 @@ def update_beam_conditions(run, log=log):
             if key == b"RESET:i:GasPanelBarPress1":
                 log.debug(Lf("Saving cdc_gas_pressure = '{}'", float(value)))
                 conditions["cdc_gas_pressure"] = float(value)
-            if key == "GAS:i::CDC_Temps-CDC_D1_Temp":
+            if key == b"GAS:i::CDC_Temps-CDC_D1_Temp":
                 cdc_temp_1 = float(value)
-            if key == "GAS:i::CDC_Temps-CDC_D2_Temp":
+            if key == b"GAS:i::CDC_Temps-CDC_D2_Temp":
                 cdc_temp_2 = float(value)
-            if key == "GAS:i::CDC_Temps-CDC_D3_Temp":
+            if key == b"GAS:i::CDC_Temps-CDC_D3_Temp":
                 cdc_temp_3 = float(value)
-            if key == "GAS:i::CDC_Temps-CDC_D4_Temp":
+            if key == b"GAS:i::CDC_Temps-CDC_D4_Temp":
                 cdc_temp_4 = float(value)
-            if key == "GAS:i::CDC_Temps-CDC_D5_Temp":
+            if key == b"GAS:i::CDC_Temps-CDC_D5_Temp":
                 cdc_temp_5 = float(value)
             log.debug("Done with cdc_gas_pressure")
     except Exception as e:
         log.warn(Lf("Error in a cdc_gas_pressure request : '{}'", e))
         conditions["cdc_gas_pressure"] = -1.
+
+    print(cdc_temp_1, cdc_temp_2, cdc_temp_3, cdc_temp_4, cdc_temp_5)        
 
     ## calculate P/T for CDC
     if(conditions["cdc_gas_pressure"] > 0.):
@@ -253,7 +255,7 @@ def update_beam_conditions(run, log=log):
             temp_avg /= float(ntemps)
 
             # do calc
-            conditions["cdc_povert"] = conditions["cdc_gas_pressure"] / temp_avg
+            conditions["cdc_povert"] = float("%7.5f"%(conditions["cdc_gas_pressure"] / temp_avg))
         else:
             conditions["cdc_povert"] = -1.
     else:
@@ -268,6 +270,9 @@ def setup_run_conds(run):
     conditions = {}
     log.debug("Start of setup_run_conds()")
 
+    # reasonable default value - we fill this in during offline data quality monitoring
+    conditions["evio_last_files_excluded"] = 0
+    
     # Beam energy - HALLD:p gives the measured beam energy
     #             - MMSHLDE gives beam energy from model
     try: 
@@ -378,17 +383,36 @@ def setup_run_conds(run):
     # Exact usage is still being discussed
     conditions["status"] = -1
     # Collimator diameter
-    try: 
+    try:
+        ### old collimator
+        #if abs(int(caget("hd:collimator_at_block"))) == 1:
+        #    conditions["collimator_diameter"] = "Blocking"
+        #elif abs(int(caget("hd:collimator_at_a"))) == 1:
+        #    conditions["collimator_diameter"] = "3.4mm hole"
+        #elif abs(int(caget("hd:collimator_at_b"))) == 1:
+        #    conditions["collimator_diameter"] = "5.0mm hole"
+        #else:
+        #    conditions["collimator_diameter"] = "Unknown"
+
+        ### 5-hole collimator
         if abs(int(caget("hd:collimator_at_block"))) == 1:
             conditions["collimator_diameter"] = "Blocking"
         elif abs(int(caget("hd:collimator_at_a"))) == 1:
             conditions["collimator_diameter"] = "3.4mm hole"
         elif abs(int(caget("hd:collimator_at_b"))) == 1:
+            conditions["collimator_diameter"] = "9.0mm hole"
+        elif abs(int(caget("hd:collimator_at_c"))) == 1:
+            conditions["collimator_diameter"] = "8.0mm hole"
+        elif abs(int(caget("hd:collimator_at_d"))) == 1:
+            conditions["collimator_diameter"] = "7.0mm hole"
+        elif abs(int(caget("hd:collimator_at_e"))) == 1:
             conditions["collimator_diameter"] = "5.0mm hole"
         else:
             conditions["collimator_diameter"] = "Unknown"
+
     except:
         conditions["collimator_diameter"] = "Unknown"
+
     # Amorphous radiator
     if conditions["radiator_type"] is None:
         if len(conditions["radiator_type"]) == 0:    # is non-zero only if amorphous, diamond name set earlier
@@ -431,7 +455,16 @@ def setup_run_conds(run):
             conditions["polarimeter_converter"] = "Unknown"
     except:
         conditions["polarimeter_converter"] = "Unknown"
-    # hydrogen target status
+
+
+    # target material (cryo or solid)
+    target_material = "Unknown"
+    try:
+        target_material = caget("HD:target:material", as_string=True)
+    except:
+        target_material = "Unknown"
+        
+    # cryogenic target status
     # caget HLD:TGT:status.ZRST   // OFF
     # caget HLD:TGT:status.ONST   // Cooling
     # caget HLD:TGT:status.TWST   // Filling
@@ -439,9 +472,9 @@ def setup_run_conds(run):
     # caget HLD:TGT:status.FRST   // Emptying
     # caget HLD:TGT:status.FVST   // EMPTY & Ready
     try: 
-        conditions["target_type"] = caget("HLD:TGT:status", as_string=True)
+        conditions["target_type"] = "%s (%s)"%(caget("HLD:TGT:status", as_string=True),target_material)
     except:
-        conditions["target_type"] = "Unknown"
+        conditions["target_type"] = "Unknown (%s)"%(target_material)
 
     # Insertable Half-wave plate
     try: 
