@@ -53,6 +53,20 @@ from rcdb.log_format import BraceMessage as Lf
 log = logging.getLogger('rcdb.update.epics')               # create run configuration standard logger
 ######################################
 
+def get_amorphous_ladder_radiator():
+    """Name of the radiator on the amorphous ladder, "None" if the ladder is out, "Unknown" if EPICS can't be read"""
+    try:
+        if abs(int(caget("hd:radiator_at_a"))) == 1:
+            return "2x10-5 RL"
+        elif abs(int(caget("hd:radiator_at_b"))) == 1:
+            return "1x10-4 RL"
+        elif abs(int(caget("hd:radiator_at_c"))) == 1:
+            return "3x10-4 RL"
+        return "None"
+    except Exception:
+        return "Unknown"
+
+
 def update_beam_conditions(run, log=log):
 
     assert isinstance(run, Run)
@@ -357,7 +371,8 @@ def setup_run_conds(run):
     else:
         conditions["coherent_peak"] = -1.
         conditions["radiator_index"] = -1
-        conditions["radiator_type"] = ""
+        # goniometer retracted: the radiator, if any, is on the amorphous ladder
+        conditions["radiator_type"] = get_amorphous_ladder_radiator()
         conditions["polarization_direction"] = "N/A"
 
 
@@ -413,20 +428,6 @@ def setup_run_conds(run):
     except:
         conditions["collimator_diameter"] = "Unknown"
 
-    # Amorphous radiator
-    if conditions["radiator_type"] is None:
-        if len(conditions["radiator_type"]) == 0:    # is non-zero only if amorphous, diamond name set earlier
-            try: 
-                if abs(int(caget("hd:radiator_at_a"))) == 1:
-                    conditions["radiator_type"] = "2x10-5 RL"
-                elif abs(int(caget("hd:radiator_at_b"))) == 1:
-                    conditions["radiator_type"] = "1x10-4 RL"
-                elif abs(int(caget("hd:radiator_at_c"))) == 1:
-                    conditions["radiator_type"] = "3x10-4 RL"
-                else:
-                    conditions["radiator_type"] = "None"
-            except:
-                conditions["radiator_type"] = "Unknown"
     #  PS converter
     try: 
         if abs(int(caget("hd:converter_at_home"))) == 1:
